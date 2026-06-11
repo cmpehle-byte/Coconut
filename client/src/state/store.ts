@@ -39,6 +39,7 @@ function defaultSettings(): Settings {
 interface State {
   screen: Screen;
   connected: boolean;
+  connFailed: boolean;
   user: User | null;
   stats: UserStats | null;
   aiProfiles: AIProfile[];
@@ -72,6 +73,7 @@ let toastSeq = 1;
 export const useStore = create<State>((set, get) => ({
   screen: 'loading',
   connected: false,
+  connFailed: false,
   user: null,
   stats: null,
   aiProfiles: [],

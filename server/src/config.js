@@ -9,6 +9,19 @@ export const config = {
   adminKey: env.ADMIN_KEY || '',
   publicOrigin: env.PUBLIC_ORIGIN || `http://localhost:${env.PORT || 8080}`,
 
+  /**
+   * Extra origins allowed to call the API / open WebSockets, for hybrid
+   * deploys where the client is hosted on a different domain (e.g. Vercel).
+   * Comma-separated; supports a leading wildcard, e.g. "https://*.vercel.app".
+   * PUBLIC_ORIGIN is always allowed. When neither cross-origin source is
+   * configured, no CORS headers are emitted and WS origins are not enforced
+   * (single-service deploys are same-origin and need neither).
+   */
+  allowedOrigins: (env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+
   payment: {
     provider: (env.PAYMENT_PROVIDER || 'mock').toLowerCase(),
     paypal: {

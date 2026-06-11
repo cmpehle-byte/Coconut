@@ -9,6 +9,7 @@ import { stats } from './stats.js';
 import { Lobby, LobbyError } from './game/lobby.js';
 import { AI_PROFILES, AI_DIFFICULTIES } from './game/ai.js';
 import { config } from './config.js';
+import { isAllowedOrigin } from './origins.js';
 
 const MAX_MSG_BYTES = 4096;
 const RATE_LIMIT = { windowMs: 10_000, max: 60 };
@@ -20,7 +21,14 @@ export function createGameGateway(httpServer) {
     if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ t: type, ...payload }));
   });
 
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: MAX_MSG_BYTES });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: '/ws',
+    maxPayload: MAX_MSG_BYTES,
+    // CORS does not apply to WebSockets — enforce the origin allowlist here
+    // so only our own client domains can open game connections.
+    verifyClient: ({ origin, req }) => isAllowedOrigin(origin, req.headers.host),
+  });
 
   wss.on('connection', (ws) => {
     ws.userId = null;

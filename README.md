@@ -92,6 +92,47 @@ docker run -p 8080:8080 -v coconuts-data:/data \
 
 **Any Node host** (Railway, Fly.io, a VPS): `npm ci && npm run build && npm start`.
 
+### Hybrid deploy: client on Vercel, game server on Render
+
+> ⚠️ The game server itself **cannot run on Vercel** — it needs a long-lived
+> process (WebSockets, in-memory match state, phase timers) and a writable disk
+> (SQLite). Deploying the whole repo to Vercel fails with
+> `FUNCTION_INVOCATION_FAILED`. In the hybrid setup Vercel serves only the
+> static client; all gameplay traffic goes to the Render service.
+
+**1. Deploy the server on Render** using the blueprint (`render.yaml`), then set
+these environment variables on the service:
+
+```
+PUBLIC_ORIGIN    = https://<your-app>.vercel.app          # the CLIENT url players visit
+ALLOWED_ORIGINS  = https://*.vercel.app                   # optional: allow preview deploys too
+```
+
+`PUBLIC_ORIGIN` drives invite links and PayPal return URLs; it is automatically
+trusted for CORS and WebSocket origins. `ALLOWED_ORIGINS` adds extra client
+origins (comma-separated, `https://*.domain` wildcards supported).
+
+**2. Deploy the client on Vercel**: import the repo. Both project layouts work —
+leave the Root Directory at the repo root (the root `vercel.json` builds only
+the client; no native server modules) **or** set Root Directory to `client`
+(covered by `client/vercel.json`). Then set one environment variable in the
+Vercel project (build-time — redeploy after adding it):
+
+```
+VITE_SERVER_ORIGIN = https://<your-server>.onrender.com
+```
+
+That's it. The client sends REST calls and opens its WebSocket against
+`VITE_SERVER_ORIGIN` when set, and falls back to its own origin when not — so
+single-service deploys keep working with zero configuration.
+
+**3. Verify**: open the Vercel URL, check the wallet loads (REST + CORS), start
+an AI match (WebSocket), and confirm an invite link points at the Vercel domain.
+
+Trade-offs: the hybrid buys you Vercel's CDN for the static bundle at the cost
+of a second deployment and the CORS surface. For most cases the single Render
+service is simpler; the hybrid is there when you want it.
+
 ### Configuration
 
 See [`.env.example`](.env.example). Highlights:
