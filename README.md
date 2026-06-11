@@ -112,9 +112,11 @@ ALLOWED_ORIGINS  = https://*.vercel.app                   # optional: allow prev
 trusted for CORS and WebSocket origins. `ALLOWED_ORIGINS` adds extra client
 origins (comma-separated, `https://*.domain` wildcards supported).
 
-**2. Deploy the client on Vercel**: import the repo (the root `vercel.json`
-configures install/build/output — it builds only the client, no native server
-modules), and set one environment variable in the Vercel project:
+**2. Deploy the client on Vercel**: import the repo. Both project layouts work —
+leave the Root Directory at the repo root (the root `vercel.json` builds only
+the client; no native server modules) **or** set Root Directory to `client`
+(covered by `client/vercel.json`). Then set one environment variable in the
+Vercel project (build-time — redeploy after adding it):
 
 ```
 VITE_SERVER_ORIGIN = https://<your-server>.onrender.com
