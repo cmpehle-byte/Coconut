@@ -1,0 +1,12 @@
+{
+  "name": "coconuts-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}

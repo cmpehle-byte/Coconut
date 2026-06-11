@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Coconuts — Admin</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; background: #15110c; color: #e8dcc8; }
+  header { padding: 16px 24px; background: #1f1812; border-bottom: 2px solid #c9a227; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; color: #e7c873; }
+  input, button, select { background: #2a211a; color: #e8dcc8; border: 1px solid #5a4a35; border-radius: 6px; padding: 7px 10px; font: inherit; }
+  button { cursor: pointer; } button:hover { border-color: #c9a227; }
+  main { padding: 24px; max-width: 1200px; margin: 0 auto; }
+  nav { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  nav button.active { background: #c9a227; color: #1a130b; font-weight: 700; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .card { background: #1f1812; border: 1px solid #3a2f22; border-radius: 10px; padding: 14px; }
+  .card b { display: block; font-size: 22px; color: #e7c873; }
+  table { width: 100%; border-collapse: collapse; background: #1f1812; border-radius: 10px; overflow: hidden; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #2e251b; font-size: 13px; }
+  th { background: #2a211a; color: #c9a227; }
+  tr:hover td { background: #241c14; }
+  .muted { color: #8d7d63; }
+  .pill { padding: 2px 8px; border-radius: 99px; font-size: 11px; background: #2a211a; border: 1px solid #5a4a35; }
+  .danger { color: #e06c4f; }
+  #detail { margin-top: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🥥 Coconuts Admin</h1>
+  <input id="key" type="password" placeholder="Admin key" size="28" />
+  <button onclick="saveKey()">Connect</button>
+  <span id="status" class="muted"></span>
+</header>
+<main>
+  <nav>
+    <button data-tab="overview" class="active" onclick="show('overview')">Overview</button>
+    <button data-tab="users" onclick="show('users')">Users</button>
+    <button data-tab="matches" onclick="show('matches')">Matches</button>
+    <button data-tab="payments" onclick="show('payments')">Payments</button>
+    <button data-tab="log" onclick="show('log')">Audit log</button>
+  </nav>
+  <section id="content"><p class="muted">Enter the admin key to connect.</p></section>
+  <section id="detail"></section>
+</main>
+<script>
+let KEY = sessionStorage.getItem('cocoAdminKey') || '';
+if (KEY) { document.getElementById('key').value = KEY; show('overview'); }
+
+function saveKey() {
+  KEY = document.getElementById('key').value.trim();
+  sessionStorage.setItem('cocoAdminKey', KEY);
+  show('overview');
+}
+async function api(path, opts = {}) {
+  const res = await fetch('/api/admin' + path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', 'X-Admin-Key': KEY, ...(opts.headers || {}) },
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  return res.json();
+}
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtDate = (t) => t ? new Date(t).toLocaleString() : '—';
+const fmtR = (c) => 'R' + (c / 100).toFixed(2);
+
+async function show(tab) {
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  $('detail').innerHTML = '';
+  $('status').textContent = '';
+  try {
+    if (tab === 'overview') {
+      const o = await api('/overview');
+      $('content').innerHTML = '<div class="cards">' + [
+        ['Users', o.users], ['Registered', o.registered], ['DAU (24h)', o.dau],
+        ['Matches', o.matches], ['Rounds', o.rounds], ['Live matches', o.liveMatches],
+        ['In queue', o.queueLength], ['Open rooms', o.openRooms],
+        ['Paid orders', o.payments], ['Revenue', fmtR(o.revenueCents)],
+        ['Tokens in circulation', o.tokensInCirculation.toLocaleString()],
+      ].map(([k, v]) => `<div class="card"><span class="muted">${k}</span><b>${v}</b></div>`).join('') + '</div>';
+    } else if (tab === 'users') {
+      $('content').innerHTML = `<p><input id="q" placeholder="Search name / id / email" size="32" />
+        <button onclick="loadUsers()">Search</button></p><div id="users"></div>`;
+      loadUsers();
+    } else if (tab === 'matches') {
+      const rows = await api('/matches');
+      $('content').innerHTML = renderTable(
+        ['ID', 'Mode', 'P1', 'P2', 'Score', 'Rounds', 'Status', 'Created'],
+        rows.map((m) => [
+          `<a href="#" onclick="showRounds('${esc(m.id)}');return false">${esc(m.id)}</a>`,
+          `<span class="pill">${esc(m.mode)}</span>`, esc(m.p1_name || m.p1_id), esc(m.p2_name || m.p2_id),
+          `${m.p1_score} – ${m.p2_score}`, m.rounds_played, esc(m.status), fmtDate(m.created_at),
+        ])
+      );
+    } else if (tab === 'payments') {
+      const rows = await api('/payments');
+      $('content').innerHTML = renderTable(
+        ['ID', 'User', 'Pack', 'Amount', 'Tokens', 'Status', 'Provider', 'Created'],
+        rows.map((p) => [esc(p.id), esc(p.user_name || p.user_id), esc(p.pack_id), fmtR(p.amount_cents),
+          p.tokens, esc(p.status), esc(p.provider), fmtDate(p.created_at)])
+      );
+    } else if (tab === 'log') {
+      const rows = await api('/log');
+      $('content').innerHTML = renderTable(
+        ['#', 'Action', 'Target', 'Meta', 'When'],
+        rows.map((l) => [l.id, esc(l.action), esc(l.target), esc(l.meta), fmtDate(l.created_at)])
+      );
+    }
+  } catch (err) {
+    $('content').innerHTML = `<p class="danger">⚠ ${esc(err.message)}</p>`;
+  }
+}
+function renderTable(headers, rows) {
+  return `<table><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr>` +
+    rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('') + '</table>';
+}
+async function loadUsers() {
+  const rows = await api('/users?q=' + encodeURIComponent($('q')?.value || ''));
+  $('users').innerHTML = renderTable(
+    ['', 'Name', 'ID', 'Email', 'Balance', 'Type', 'Last seen', 'Actions'],
+    rows.map((u) => [u.avatar, esc(u.name), `<span class="muted">${esc(u.id)}</span>`, esc(u.email),
+      u.balance.toLocaleString(), u.is_guest ? 'guest' : 'account', fmtDate(u.last_seen),
+      `<button onclick="showLedger('${esc(u.id)}')">Ledger</button>
+       <button onclick="adjust('${esc(u.id)}')">Adjust</button>
+       <button class="danger" onclick="ban('${esc(u.id)}', ${u.banned ? 0 : 1})">${u.banned ? 'Unban' : 'Ban'}</button>`])
+  );
+}
+async function showLedger(id) {
+  const rows = await api(`/users/${id}/ledger`);
+  $('detail').innerHTML = `<h3>Ledger — ${esc(id)}</h3>` + renderTable(
+    ['#', 'Type', 'Amount', 'Before', 'After', 'Match', 'Payment', 'When'],
+    rows.map((l) => [l.id, esc(l.type), l.amount, l.balance_before, l.balance_after,
+      esc(l.match_id), esc(l.payment_id), fmtDate(l.created_at)])
+  );
+}
+async function showRounds(id) {
+  const rows = await api(`/matches/${id}/rounds`);
+  $('detail').innerHTML = `<h3>Rounds — ${esc(id)}</h3>` + renderTable(
+    ['Round', 'Hider', 'Guesser', 'Hidden', 'Guess', 'Result', 'Winner', 'Pot'],
+    rows.map((r) => [r.round_no, esc(r.hider_id), esc(r.guesser_id), r.hidden_index ?? '—',
+      r.guess_index ?? '—', esc(r.result), esc(r.winner_id), r.pot])
+  );
+}
+async function adjust(id) {
+  const amount = parseInt(prompt('Adjustment amount (negative to deduct):'), 10);
+  if (!amount) return;
+  const reason = prompt('Reason (required, audited):');
+  if (!reason) return;
+  try { await api(`/users/${id}/adjust`, { method: 'POST', body: JSON.stringify({ amount, reason }) }); loadUsers(); }
+  catch (err) { alert(err.message); }
+}
+async function ban(id, banned) {
+  if (!confirm(banned ? 'Ban this user?' : 'Unban this user?')) return;
+  await api(`/users/${id}/ban`, { method: 'POST', body: JSON.stringify({ banned: !!banned }) });
+  loadUsers();
+}
+</script>
+</body>
+</html>

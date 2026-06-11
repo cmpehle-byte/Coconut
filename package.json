@@ -1,0 +1,23 @@
+{
+  "name": "coconuts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Coconuts — a cinematic real-time 2-player shell-game duel. Hide, shuffle, guess, win.",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:server": "node --watch server/src/index.js",
+    "dev:client": "npm -w client run dev",
+    "build": "npm -w client run build",
+    "start": "node server/src/index.js",
+    "test": "node scripts/smoke.js",
+    "typecheck": "npm -w client run typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

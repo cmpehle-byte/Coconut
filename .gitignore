@@ -1,0 +1,11 @@
+node_modules/
+client/dist/
+data/
+*.sqlite
+*.sqlite-*
+.env
+.DS_Store
+npm-debug.log*
+.smoke-data/
+.browser-check-data/
+.shots/
