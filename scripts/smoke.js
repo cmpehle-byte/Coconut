@@ -282,6 +282,77 @@ async function main() {
 
     alice.close();
     bob.close();
+
+    // ── 7. Hybrid deploy: CORS + WebSocket origin enforcement ─────────────
+    console.log('\n7) Cross-origin policy (hybrid client/server deploy)');
+    const PORT2 = PORT + 1;
+    const server2 = spawn('node', ['server/src/index.js'], {
+      env: {
+        ...process.env,
+        PORT: String(PORT2),
+        DATA_DIR: `${DATA_DIR}-cors`,
+        SESSION_SECRET: 'smoke-test-secret',
+        PUBLIC_ORIGIN: 'https://app.example.com',
+        ALLOWED_ORIGINS: 'https://*.preview.app',
+      },
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    try {
+      for (let i = 0; i < 50; i++) {
+        try {
+          if ((await fetch(`http://localhost:${PORT2}/api/health`)).ok) break;
+        } catch {}
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      const corsGet = await fetch(`http://localhost:${PORT2}/api/packs`, {
+        headers: { Origin: 'https://app.example.com' },
+      });
+      assert(
+        corsGet.headers.get('access-control-allow-origin') === 'https://app.example.com',
+        'allowed origin gets CORS header'
+      );
+      const preflight = await fetch(`http://localhost:${PORT2}/api/purchase/create`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://app.example.com',
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'authorization,content-type',
+        },
+      });
+      assert(
+        preflight.status === 204 &&
+          (preflight.headers.get('access-control-allow-headers') || '').includes('Authorization'),
+        'preflight succeeds with Authorization header allowed'
+      );
+      const wildcard = await fetch(`http://localhost:${PORT2}/api/packs`, {
+        headers: { Origin: 'https://pr-42.preview.app' },
+      });
+      assert(
+        wildcard.headers.get('access-control-allow-origin') === 'https://pr-42.preview.app',
+        'wildcard subdomain origin allowed'
+      );
+      const evil = await fetch(`http://localhost:${PORT2}/api/packs`, {
+        headers: { Origin: 'https://evil.example.net' },
+      });
+      assert(!evil.headers.get('access-control-allow-origin'), 'unknown origin gets no CORS header');
+
+      const wsFrom = (origin) =>
+        new Promise((resolve) => {
+          const sock = new WebSocket(`ws://localhost:${PORT2}/ws`, origin ? { origin } : {});
+          sock.on('open', () => {
+            sock.close();
+            resolve('open');
+          });
+          sock.on('error', () => resolve('rejected'));
+          sock.on('unexpected-response', () => resolve('rejected'));
+        });
+      assert((await wsFrom('https://evil.example.net')) === 'rejected', 'WS from unknown origin rejected');
+      assert((await wsFrom('https://app.example.com')) === 'open', 'WS from allowed origin accepted');
+      assert((await wsFrom(null)) === 'open', 'WS without Origin (non-browser client) accepted');
+    } finally {
+      server2.kill();
+      fs.rmSync(`${DATA_DIR}-cors`, { recursive: true, force: true });
+    }
   } finally {
     server.kill();
     fs.rmSync(DATA_DIR, { recursive: true, force: true });

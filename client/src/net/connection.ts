@@ -7,6 +7,21 @@ import { useStore } from '../state/store';
 import type { MatchEndInfo } from '../types';
 
 const TOKEN_KEY = 'coco.session';
+
+/**
+ * Backend origin. Empty string = same origin (single-service deploy).
+ * For hybrid deploys (client on Vercel, server on Render) set
+ * VITE_SERVER_ORIGIN at build time; REST and WebSocket traffic then target
+ * that host instead.
+ */
+const SERVER_ORIGIN = (import.meta.env.VITE_SERVER_ORIGIN || '').replace(/\/+$/, '');
+
+function wsUrl(): string {
+  if (SERVER_ORIGIN) return SERVER_ORIGIN.replace(/^http/, 'ws') + '/ws';
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${proto}://${location.host}/ws`;
+}
+
 let ws: WebSocket | null = null;
 let reconnectDelay = 1000;
 let closedByApp = false;
@@ -17,8 +32,7 @@ export function getSessionToken(): string | null {
 
 export function connect() {
   closedByApp = false;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws = new WebSocket(wsUrl());
 
   ws.onopen = () => {
     reconnectDelay = 1000;
@@ -124,7 +138,7 @@ export async function api<T = any>(
   path: string,
   opts: { method?: string; body?: unknown } = {}
 ): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(`${SERVER_ORIGIN}${path}`, {
     method: opts.method || 'GET',
     headers: {
       'Content-Type': 'application/json',

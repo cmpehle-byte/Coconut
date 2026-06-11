@@ -14,6 +14,7 @@ import { wallet } from './wallet.js';
 import { stats } from './stats.js';
 import { payments, PaymentError } from './payments.js';
 import { adminRouter } from './admin.js';
+import { corsMiddleware } from './origins.js';
 import { createGameGateway } from './ws.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,6 +29,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
 });
+app.use(corsMiddleware);
 
 // PayPal webhooks need the raw body for signature verification.
 app.use('/api/paypal/webhook', express.raw({ type: '*/*', limit: '64kb' }));
